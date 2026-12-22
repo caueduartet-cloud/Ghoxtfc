@@ -1,0 +1,1675 @@
+name: Build NexusCloud APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar repositório
+        uses: actions/checkout@v4
+
+      - name: Gerar arquivos do projeto NexusCloud
+        run: |
+          mkdir -p app/src/main/java/com/nexuscloud/xbox/profiles
+          mkdir -p app/src/main/java/com/nexuscloud/xbox/input
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/assets
+          touch app/proguard-rules.pro
+
+          cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "NexusCloudXbox"
+          include(":app")
+          EOF
+
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
+          cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+
+          android {
+              namespace = "com.nexuscloud.xbox"
+              compileSdk = 34
+
+              defaultConfig {
+                  applicationId = "com.nexuscloud.xbox"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0.0"
+              }
+
+              buildTypes {
+                  release {
+                      isMinifyEnabled = false
+                      proguardFiles(
+                          getDefaultProguardFile("proguard-android-optimize.txt"),
+                          "proguard-rules.pro"
+                      )
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+
+          dependencies {
+              implementation("androidx.core:core-ktx:1.13.1")
+              implementation("androidx.appcompat:appcompat:1.7.0")
+              implementation("com.google.android.material:material:1.12.0")
+              implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+              implementation("androidx.webkit:webkit:1.11.0")
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+              <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+              <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+
+              <application
+                  android:allowBackup="true"
+                  android:label="NexusCloud Xbox"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.AppCompat.NoActionBar"
+                  android:hardwareAccelerated="true">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="sensorLandscape"
+                      android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > app/src/main/res/layout/activity_main.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/rootContainer"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:background="#080B0E">
+
+              <WebView
+                  android:id="@+id/webView"
+                  android:layout_width="match_parent"
+                  android:layout_height="match_parent"
+                  android:focusable="true"
+                  android:focusableInTouchMode="true" />
+
+              <Button
+                  android:id="@+id/btnQuickMenu"
+                  android:layout_width="wrap_content"
+                  android:layout_height="30dp"
+                  android:layout_gravity="top|center_horizontal"
+                  android:layout_marginTop="6dp"
+                  android:backgroundTint="#99107C10"
+                  android:paddingHorizontal="12dp"
+                  android:text="OTG • F1"
+                  android:textColor="#FFFFFF"
+                  android:textSize="10sp"
+                  android:visibility="gone" />
+
+              <TextView
+                  android:id="@+id/floatingBubble"
+                  android:layout_width="32dp"
+                  android:layout_height="32dp"
+                  android:layout_gravity="top|end"
+                  android:layout_marginTop="10dp"
+                  android:layout_marginEnd="12dp"
+                  android:alpha="0.20"
+                  android:background="@android:drawable/presence_online"
+                  android:backgroundTint="#2DFF6A"
+                  android:gravity="center"
+                  android:text="⚙"
+                  android:textColor="#041208"
+                  android:textSize="14sp"
+                  android:textStyle="bold"
+                  android:visibility="gone" />
+
+              <LinearLayout
+                  android:id="@+id/statsHud"
+                  android:layout_width="wrap_content"
+                  android:layout_height="wrap_content"
+                  android:layout_gravity="top|start"
+                  android:layout_marginStart="10dp"
+                  android:layout_marginTop="10dp"
+                  android:background="#CC0B1016"
+                  android:orientation="vertical"
+                  android:padding="10dp"
+                  android:visibility="gone">
+
+                  <TextView
+                      android:id="@+id/txtStatsHeader"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:text="ESTATÍSTICAS DO STREAM &amp; IMAGEM"
+                      android:textColor="#2DFF6A"
+                      android:textSize="10sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/txtStatsBody"
+                      android:layout_width="wrap_content"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:fontFamily="monospace"
+                      android:text="Carregando..."
+                      android:textColor="#E8F1F8"
+                      android:textSize="10sp" />
+              </LinearLayout>
+
+              <ScrollView
+                  android:id="@+id/imagePanel"
+                  android:layout_width="370dp"
+                  android:layout_height="match_parent"
+                  android:layout_gravity="end"
+                  android:background="#EE0E141B"
+                  android:padding="14dp"
+                  android:visibility="gone">
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:orientation="vertical">
+
+                      <TextView
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:text="Imagem, FSR 1 &amp; Stream"
+                          android:textColor="#2DFF6A"
+                          android:textSize="15sp"
+                          android:textStyle="bold" />
+
+                      <TextView
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="8dp"
+                          android:text="Resolução &amp; Taxa de Quadros"
+                          android:textColor="#9AA8B8"
+                          android:textSize="11sp" />
+
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="4dp"
+                          android:orientation="horizontal">
+                          <Button android:id="@+id/btnRes720" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="720p" android:textSize="11sp" />
+                          <Button android:id="@+id/btnRes1080" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="1080p" android:textSize="11sp" />
+                          <Button android:id="@+id/btnFps30" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="30 FPS" android:textSize="11sp" />
+                          <Button android:id="@+id/btnFps60" android:layout_width="0dp" android:layout_height="34dp" android:layout_weight="1" android:text="60 FPS" android:textSize="11sp" />
+                      </LinearLayout>
+
+                      <TextView
+                          android:id="@+id/txtBitrateValue"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="8dp"
+                          android:text="Bitrate: Ilimitado"
+                          android:textColor="#FFFFFF"
+                          android:textSize="11sp" />
+
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="4dp"
+                          android:orientation="horizontal">
+                          <Button android:id="@+id/btnBit0" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:text="0" android:textSize="10sp" />
+                          <Button android:id="@+id/btnBit0_15" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1.3" android:layout_marginEnd="3dp" android:text="0-15" android:textSize="10sp" />
+                          <Button android:id="@+id/btnBit15_30" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1.4" android:layout_marginEnd="3dp" android:text="15-30" android:textSize="10sp" />
+                          <Button android:id="@+id/btnBitUnlimited" android:layout_width="0dp" android:layout_height="32dp" android:layout_weight="1.6" android:text="Ilimitado" android:textSize="10sp" />
+                      </LinearLayout>
+
+                      <SeekBar
+                          android:id="@+id/seekBitrate"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:max="30"
+                          android:progress="30" />
+
+                      <androidx.appcompat.widget.SwitchCompat
+                          android:id="@+id/switchFsr1"
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="4dp"
+                          android:text="Tecnologia FSR 1 (Upscale + Nitidez)"
+                          android:textColor="#2DFF6A"
+                          android:textSize="12sp" />
+
+                      <TextView android:id="@+id/txtSaturationValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Saturação: 100%" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      <SeekBar android:id="@+id/seekSaturation" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="200" android:progress="100" />
+
+                      <TextView android:id="@+id/txtContrastValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Contraste: 100%" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      <SeekBar android:id="@+id/seekContrast" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="200" android:progress="100" />
+
+                      <TextView android:id="@+id/txtBrightnessValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Brilho: 100%" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      <SeekBar android:id="@+id/seekBrightness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="200" android:progress="100" />
+
+                      <TextView android:id="@+id/txtSharpnessValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Nitidez: 0 / 10" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      <SeekBar android:id="@+id/seekSharpness" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="10" android:progress="0" />
+
+                      <TextView android:id="@+id/txtSmoothingValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Suavização: 0 / 10" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      <SeekBar android:id="@+id/seekSmoothing" android:layout_width="match_parent" android:layout_height="wrap_content" android:max="10" android:progress="0" />
+
+                      <LinearLayout
+                          android:layout_width="match_parent"
+                          android:layout_height="wrap_content"
+                          android:layout_marginTop="10dp"
+                          android:orientation="horizontal">
+                          <Button android:id="@+id/btnToggleStats" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:backgroundTint="#107C10" android:text="Stats On/Off" android:textColor="#FFFFFF" android:textSize="11sp" />
+                          <Button android:id="@+id/btnResetImage" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:backgroundTint="#2B3440" android:text="Padrão" android:textColor="#FFFFFF" android:textSize="11sp" />
+                          <Button android:id="@+id/btnCloseImagePanel" android:layout_width="0dp" android:layout_height="36dp" android:layout_weight="1" android:backgroundTint="#3A2226" android:text="Fechar" android:textColor="#FFFFFF" android:textSize="11sp" />
+                      </LinearLayout>
+                  </LinearLayout>
+              </ScrollView>
+
+              <LinearLayout
+                  android:id="@+id/otgOverlay"
+                  android:layout_width="360dp"
+                  android:layout_height="wrap_content"
+                  android:layout_gravity="center"
+                  android:background="#EB10161D"
+                  android:orientation="vertical"
+                  android:padding="18dp"
+                  android:visibility="gone">
+
+                  <TextView
+                      android:id="@+id/txtOverlayTitle"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:text="Configuração Mouse &amp; WASD (OTG)"
+                      android:textColor="#2DFF6A"
+                      android:textSize="16sp"
+                      android:textStyle="bold" />
+
+                  <TextView
+                      android:id="@+id/txtActiveProfile"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:text="Perfil ativo: COD Warzone"
+                      android:textColor="#CFD8DC"
+                      android:textSize="12sp" />
+
+                  <TextView
+                      android:id="@+id/txtSensLabel"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="12dp"
+                      android:text="Sensibilidade da Câmera (Mouse): 2.35"
+                      android:textColor="#FFFFFF"
+                      android:textSize="12sp" />
+
+                  <SeekBar
+                      android:id="@+id/seekSensitivity"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:max="50"
+                      android:progress="23" />
+
+                  <TextView
+                      android:id="@+id/txtDeadzoneLabel"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="8dp"
+                      android:text="Deadzone (Zona Morta): 0.14"
+                      android:textColor="#FFFFFF"
+                      android:textSize="12sp" />
+
+                  <SeekBar
+                      android:id="@+id/seekDeadzone"
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:max="35"
+                      android:progress="14" />
+
+                  <LinearLayout
+                      android:layout_width="match_parent"
+                      android:layout_height="wrap_content"
+                      android:layout_marginTop="14dp"
+                      android:orientation="horizontal">
+
+                      <Button
+                          android:id="@+id/btnLockMouse"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_marginEnd="6dp"
+                          android:layout_weight="1"
+                          android:backgroundTint="#107C10"
+                          android:text="Travar Mouse 360º"
+                          android:textColor="#FFFFFF"
+                          android:textSize="12sp" />
+
+                      <Button
+                          android:id="@+id/btnBackLauncher"
+                          android:layout_width="0dp"
+                          android:layout_height="40dp"
+                          android:layout_marginStart="6dp"
+                          android:layout_weight="1"
+                          android:backgroundTint="#2B3440"
+                          android:text="Voltar Launcher"
+                          android:textColor="#FFFFFF"
+                          android:textSize="12sp" />
+                  </LinearLayout>
+              </LinearLayout>
+
+          </FrameLayout>
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/nexuscloud/xbox/profiles/GameProfiles.kt
+          package com.nexuscloud.xbox.profiles
+
+          import android.view.KeyEvent
+
+          object XboxButton {
+              const val A = 0
+              const val B = 1
+              const val X = 2
+              const val Y = 3
+              const val LB = 4
+              const val RB = 5
+              const val LT = 6
+              const val RT = 7
+              const val VIEW = 8
+              const val MENU = 9
+              const val LS = 10
+              const val RS = 11
+              const val DPAD_UP = 12
+              const val DPAD_DOWN = 13
+              const val DPAD_LEFT = 14
+              const val DPAD_RIGHT = 15
+              const val GUIDE = 16
+          }
+
+          data class MouseConfig(
+              val sensitivityX: Float,
+              val sensitivityY: Float,
+              val deadzone: Float,
+              val curveExponent: Float,
+              val invertY: Boolean = false
+          )
+
+          data class GameProfile(
+              val id: String,
+              val title: String,
+              val subtitle: String,
+              val badge: String,
+              val searchQuery: String,
+              val mouseConfig: MouseConfig,
+              val keyMap: Map<Int, Int>,
+              val leftClickButton: Int = XboxButton.RT,
+              val rightClickButton: Int = XboxButton.LT,
+              val middleClickButton: Int = XboxButton.RS
+          )
+
+          object GameProfiles {
+
+              val WARZONE = GameProfile(
+                  id = "cod_warzone",
+                  title = "Call of Duty: Warzone",
+                  subtitle = "FPS Competitivo • Resposta Linear • Slide & Placas",
+                  badge = "FPS OTG",
+                  searchQuery = "Call of Duty",
+                  mouseConfig = MouseConfig(2.35f, 2.10f, 0.14f, 1.0f),
+                  keyMap = mapOf(
+                      KeyEvent.KEYCODE_SPACE to XboxButton.A,
+                      KeyEvent.KEYCODE_C to XboxButton.B,
+                      KeyEvent.KEYCODE_CTRL_LEFT to XboxButton.B,
+                      KeyEvent.KEYCODE_R to XboxButton.X,
+                      KeyEvent.KEYCODE_4 to XboxButton.Y,
+                      KeyEvent.KEYCODE_1 to XboxButton.Y,
+                      KeyEvent.KEYCODE_Q to XboxButton.LB,
+                      KeyEvent.KEYCODE_G to XboxButton.RB,
+                      KeyEvent.KEYCODE_E to XboxButton.RB,
+                      KeyEvent.KEYCODE_SHIFT_LEFT to XboxButton.LS,
+                      KeyEvent.KEYCODE_V to XboxButton.RS,
+                      KeyEvent.KEYCODE_ALT_LEFT to XboxButton.DPAD_UP,
+                      KeyEvent.KEYCODE_3 to XboxButton.DPAD_RIGHT,
+                      KeyEvent.KEYCODE_TAB to XboxButton.VIEW,
+                      KeyEvent.KEYCODE_ESCAPE to XboxButton.MENU
+                  )
+              )
+
+              val GTA_V = GameProfile(
+                  id = "gta_5",
+                  title = "Grand Theft Auto V",
+                  subtitle = "Modo História • Roda de Armas • Cobertura & Direção",
+                  badge = "HISTÓRIA",
+                  searchQuery = "Grand Theft Auto V",
+                  mouseConfig = MouseConfig(1.85f, 1.65f, 0.16f, 1.15f),
+                  keyMap = mapOf(
+                      KeyEvent.KEYCODE_SHIFT_LEFT to XboxButton.A,
+                      KeyEvent.KEYCODE_SPACE to XboxButton.RB,
+                      KeyEvent.KEYCODE_X to XboxButton.X,
+                      KeyEvent.KEYCODE_F to XboxButton.Y,
+                      KeyEvent.KEYCODE_R to XboxButton.B,
+                      KeyEvent.KEYCODE_Q to XboxButton.RB,
+                      KeyEvent.KEYCODE_TAB to XboxButton.LB,
+                      KeyEvent.KEYCODE_E to XboxButton.LS,
+                      KeyEvent.KEYCODE_C to XboxButton.RS,
+                      KeyEvent.KEYCODE_V to XboxButton.VIEW,
+                      KeyEvent.KEYCODE_UP to XboxButton.DPAD_UP,
+                      KeyEvent.KEYCODE_ALT_LEFT to XboxButton.DPAD_DOWN,
+                      KeyEvent.KEYCODE_ESCAPE to XboxButton.MENU
+                  )
+              )
+
+              val GTA_ONLINE = GameProfile(
+                  id = "gta_5_online",
+                  title = "GTA V Online",
+                  subtitle = "Sessão Online • Menu de Interação • Combate PvP",
+                  badge = "ONLINE",
+                  searchQuery = "GTA Online",
+                  mouseConfig = MouseConfig(2.05f, 1.80f, 0.15f, 1.08f),
+                  keyMap = mapOf(
+                      KeyEvent.KEYCODE_SHIFT_LEFT to XboxButton.A,
+                      KeyEvent.KEYCODE_SPACE to XboxButton.X,
+                      KeyEvent.KEYCODE_F to XboxButton.Y,
+                      KeyEvent.KEYCODE_R to XboxButton.B,
+                      KeyEvent.KEYCODE_Q to XboxButton.RB,
+                      KeyEvent.KEYCODE_TAB to XboxButton.LB,
+                      KeyEvent.KEYCODE_M to XboxButton.VIEW,
+                      KeyEvent.KEYCODE_E to XboxButton.DPAD_RIGHT,
+                      KeyEvent.KEYCODE_C to XboxButton.RS,
+                      KeyEvent.KEYCODE_Z to XboxButton.DPAD_DOWN,
+                      KeyEvent.KEYCODE_UP to XboxButton.DPAD_UP,
+                      KeyEvent.KEYCODE_ESCAPE to XboxButton.MENU
+                  )
+              )
+
+              val RDR2 = GameProfile(
+                  id = "rdr2",
+                  title = "Red Dead Redemption 2",
+                  subtitle = "Dead Eye • Roda de Armas • Controle do Cavalo",
+                  badge = "VELHO OESTE",
+                  searchQuery = "Red Dead Redemption 2",
+                  mouseConfig = MouseConfig(1.75f, 1.55f, 0.18f, 1.20f),
+                  keyMap = mapOf(
+                      KeyEvent.KEYCODE_SHIFT_LEFT to XboxButton.A,
+                      KeyEvent.KEYCODE_SPACE to XboxButton.X,
+                      KeyEvent.KEYCODE_E to XboxButton.Y,
+                      KeyEvent.KEYCODE_F to XboxButton.B,
+                      KeyEvent.KEYCODE_R to XboxButton.B,
+                      KeyEvent.KEYCODE_TAB to XboxButton.LB,
+                      KeyEvent.KEYCODE_Q to XboxButton.RB,
+                      KeyEvent.KEYCODE_CAPS_LOCK to XboxButton.RS,
+                      KeyEvent.KEYCODE_G to XboxButton.DPAD_UP,
+                      KeyEvent.KEYCODE_Z to XboxButton.DPAD_DOWN,
+                      KeyEvent.KEYCODE_V to XboxButton.VIEW,
+                      KeyEvent.KEYCODE_ESCAPE to XboxButton.MENU
+                  )
+              )
+
+              val ALL = listOf(WARZONE, GTA_V, GTA_ONLINE, RDR2)
+
+              fun byId(id: String?): GameProfile =
+                  ALL.firstOrNull { it.id == id } ?: WARZONE
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/nexuscloud/xbox/input/OtgInputEngine.kt
+          package com.nexuscloud.xbox.input
+
+          import android.os.Handler
+          import android.os.Looper
+          import android.view.KeyEvent
+          import android.view.MotionEvent
+          import com.nexuscloud.xbox.profiles.GameProfile
+          import com.nexuscloud.xbox.profiles.GameProfiles
+          import com.nexuscloud.xbox.profiles.MouseConfig
+          import kotlin.math.abs
+          import kotlin.math.atan2
+          import kotlin.math.cos
+          import kotlin.math.pow
+          import kotlin.math.sin
+          import kotlin.math.sqrt
+
+          class OtgInputEngine(
+              private val onGamepadState: (lx: Float, ly: Float, rx: Float, ry: Float, mask: Int) -> Unit
+          ) {
+              var profile: GameProfile = GameProfiles.WARZONE
+                  set(value) {
+                      field = value
+                      customMouseConfig = value.mouseConfig
+                      resetInputs()
+                  }
+
+              var customMouseConfig: MouseConfig = profile.mouseConfig
+
+              private var wDown = false
+              private var sDown = false
+              private var aDown = false
+              private var dDown = false
+
+              private var buttonsMask = 0
+              private var lastMouseButtons = 0
+
+              private var accDeltaX = 0f
+              private var accDeltaY = 0f
+              private var rxOut = 0f
+              private var ryOut = 0f
+
+              private val handler = Handler(Looper.getMainLooper())
+              private var running = false
+
+              private val tickRunnable = object : Runnable {
+                  override fun run() {
+                      if (!running) return
+                      processFrame()
+                      handler.postDelayed(this, 8L)
+                  }
+              }
+
+              fun start() {
+                  if (running) return
+                  running = true
+                  handler.post(tickRunnable)
+              }
+
+              fun stop() {
+                  running = false
+                  handler.removeCallbacks(tickRunnable)
+                  resetInputs()
+              }
+
+              fun resetInputs() {
+                  wDown = false; sDown = false; aDown = false; dDown = false
+                  buttonsMask = 0; lastMouseButtons = 0
+                  accDeltaX = 0f; accDeltaY = 0f; rxOut = 0f; ryOut = 0f
+                  emitState()
+              }
+
+              fun handleKeyEvent(event: KeyEvent): Boolean {
+                  val isDown = event.action == KeyEvent.ACTION_DOWN
+                  val isUp = event.action == KeyEvent.ACTION_UP
+                  if (!isDown && !isUp) return false
+
+                  when (event.keyCode) {
+                      KeyEvent.KEYCODE_W -> { wDown = isDown; return true }
+                      KeyEvent.KEYCODE_S -> { sDown = isDown; return true }
+                      KeyEvent.KEYCODE_A -> { aDown = isDown; return true }
+                      KeyEvent.KEYCODE_D -> { dDown = isDown; return true }
+                  }
+
+                  val mappedButton = profile.keyMap[event.keyCode] ?: return false
+                  setButton(mappedButton, isDown)
+                  return true
+              }
+
+              fun handleCapturedMouse(event: MotionEvent): Boolean {
+                  when (event.actionMasked) {
+                      MotionEvent.ACTION_MOVE,
+                      MotionEvent.ACTION_HOVER_MOVE -> {
+                          val dx = event.x
+                          val dy = event.y
+                          if (abs(dx) < 500f && abs(dy) < 500f) {
+                              accDeltaX += dx
+                              accDeltaY += dy
+                          }
+                      }
+                      MotionEvent.ACTION_BUTTON_PRESS,
+                      MotionEvent.ACTION_DOWN -> updateMouseButtons(event.buttonState or event.actionButton)
+                      MotionEvent.ACTION_BUTTON_RELEASE,
+                      MotionEvent.ACTION_UP -> updateMouseButtons(event.buttonState)
+                  }
+                  return true
+              }
+
+              private fun updateMouseButtons(buttonState: Int) {
+                  if (buttonState == lastMouseButtons) return
+                  lastMouseButtons = buttonState
+                  setButton(profile.leftClickButton, (buttonState and MotionEvent.BUTTON_PRIMARY) != 0)
+                  setButton(profile.rightClickButton, (buttonState and MotionEvent.BUTTON_SECONDARY) != 0)
+                  setButton(profile.middleClickButton, (buttonState and MotionEvent.BUTTON_TERTIARY) != 0)
+              }
+
+              private fun setButton(buttonIndex: Int, pressed: Boolean) {
+                  buttonsMask = if (pressed) buttonsMask or (1 shl buttonIndex) else buttonsMask and (1 shl buttonIndex).inv()
+              }
+
+              private fun processFrame() {
+                  val cfg = customMouseConfig
+                  val dx = accDeltaX
+                  val dy = accDeltaY
+                  accDeltaX = 0f
+                  accDeltaY = 0f
+
+                  if (abs(dx) > 0.05f || abs(dy) > 0.05f) {
+                      val scaledX = (dx / 18f) * cfg.sensitivityX
+                      val scaledY = (dy / 18f) * cfg.sensitivityY * if (cfg.invertY) -1f else 1f
+                      val rawMag = sqrt(scaledX * scaledX + scaledY * scaledY)
+                      if (rawMag > 0.001f) {
+                          val clamped = rawMag.coerceAtMost(1.0f)
+                          val curved = clamped.pow(cfg.curveExponent)
+                          val finalMag = (cfg.deadzone + curved * (1.0f - cfg.deadzone)).coerceIn(0f, 1f)
+                          val angle = atan2(scaledY, scaledX)
+                          rxOut = cos(angle) * finalMag
+                          ryOut = sin(angle) * finalMag
+                      }
+                  } else {
+                      rxOut *= 0.25f
+                      ryOut *= 0.25f
+                      if (abs(rxOut) < 0.02f) rxOut = 0f
+                      if (abs(ryOut) < 0.02f) ryOut = 0f
+                  }
+                  emitState()
+              }
+
+              private fun emitState() {
+                  var lx = 0f
+                  var ly = 0f
+                  if (aDown) lx -= 1f
+                  if (dDown) lx += 1f
+                  if (wDown) ly -= 1f
+                  if (sDown) ly += 1f
+                  val mag = sqrt(lx * lx + ly * ly)
+                  if (mag > 1f) { lx /= mag; ly /= mag }
+                  onGamepadState(lx, ly, rxOut, ryOut, buttonsMask)
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/java/com/nexuscloud/xbox/MainActivity.kt
+          package com.nexuscloud.xbox
+
+          import android.annotation.SuppressLint
+          import android.content.Context
+          import android.content.res.ColorStateList
+          import android.graphics.Color
+          import android.hardware.input.InputManager
+          import android.os.Bundle
+          import android.view.InputDevice
+          import android.view.KeyEvent
+          import android.view.View
+          import android.webkit.CookieManager
+          import android.webkit.JavascriptInterface
+          import android.webkit.WebChromeClient
+          import android.webkit.WebSettings
+          import android.webkit.WebView
+          import android.webkit.WebViewClient
+          import android.widget.Button
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.SeekBar
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.appcompat.widget.SwitchCompat
+          import androidx.core.view.WindowCompat
+          import androidx.core.view.WindowInsetsCompat
+          import androidx.core.view.WindowInsetsControllerCompat
+          import androidx.webkit.WebViewCompat
+          import androidx.webkit.WebViewFeature
+          import com.nexuscloud.xbox.input.OtgInputEngine
+          import com.nexuscloud.xbox.profiles.GameProfiles
+          import org.json.JSONObject
+          import java.net.URLEncoder
+          import java.util.Locale
+
+          class MainActivity : AppCompatActivity(), InputManager.InputDeviceListener {
+
+              private lateinit var webView: WebView
+              private lateinit var btnQuickMenu: Button
+              private lateinit var floatingBubble: TextView
+              private lateinit var statsHud: LinearLayout
+              private lateinit var txtStatsBody: TextView
+              private lateinit var imagePanel: ScrollView
+              private lateinit var otgOverlay: LinearLayout
+
+              private lateinit var txtActiveProfile: TextView
+              private lateinit var txtSensLabel: TextView
+              private lateinit var txtDeadzoneLabel: TextView
+              private lateinit var seekSensitivity: SeekBar
+              private lateinit var seekDeadzone: SeekBar
+
+              private lateinit var btnRes720: Button
+              private lateinit var btnRes1080: Button
+              private lateinit var btnFps30: Button
+              private lateinit var btnFps60: Button
+              private lateinit var btnBit0: Button
+              private lateinit var btnBit0_15: Button
+              private lateinit var btnBit15_30: Button
+              private lateinit var btnBitUnlimited: Button
+              private lateinit var txtBitrateValue: TextView
+              private lateinit var seekBitrate: SeekBar
+              private lateinit var switchFsr1: SwitchCompat
+              private lateinit var txtSaturationValue: TextView
+              private lateinit var seekSaturation: SeekBar
+              private lateinit var txtContrastValue: TextView
+              private lateinit var seekContrast: SeekBar
+              private lateinit var txtBrightnessValue: TextView
+              private lateinit var seekBrightness: SeekBar
+              private lateinit var txtSharpnessValue: TextView
+              private lateinit var seekSharpness: SeekBar
+              private lateinit var txtSmoothingValue: TextView
+              private lateinit var seekSmoothing: SeekBar
+
+              private lateinit var inputManager: InputManager
+              private lateinit var otgEngine: OtgInputEngine
+              private lateinit var virtualGamepadScript: String
+              private lateinit var streamEnhancerScript: String
+
+              private var isCloudMode = false
+              private var isOverlayOpen = false
+              private var isImagePanelOpen = false
+              private var isStatsVisible = false
+              private var lastSentPayload = ""
+
+              private var resolution = "1080p"
+              private var targetFps = 60
+              private var bitrateMode = "unlimited"
+              private var bitrateMbps = 0
+              private var fsr1Enabled = false
+              private var saturation = 100
+              private var contrast = 100
+              private var brightness = 100
+              private var sharpness = 0
+              private var smoothing = 0
+
+              private var lastLiveStats = JSONObject()
+
+              private val desktopUa =
+                  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0"
+              private var defaultMobileUa = ""
+
+              @SuppressLint("SetJavaScriptEnabled")
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+                  enableFullscreen()
+
+                  bindViews()
+                  inputManager = getSystemService(Context.INPUT_SERVICE) as InputManager
+                  inputManager.registerInputDeviceListener(this, null)
+
+                  virtualGamepadScript = assets.open("virtual_gamepad.js").bufferedReader().use { it.readText() }
+                  streamEnhancerScript = assets.open("stream_enhancer.js").bufferedReader().use { it.readText() }
+
+                  otgEngine = OtgInputEngine { lx, ly, rx, ry, mask ->
+                      if (!isCloudMode || isOverlayOpen || isImagePanelOpen) return@OtgInputEngine
+                      val payload = String.format(
+                          Locale.US,
+                          "window.__nexusUpdateGamepad&&window.__nexusUpdateGamepad(%.3f,%.3f,%.3f,%.3f,%d);",
+                          lx, ly, rx, ry, mask
+                      )
+                      if (payload != lastSentPayload) {
+                          lastSentPayload = payload
+                          webView.evaluateJavascript(payload, null)
+                      }
+                  }
+
+                  setupWebView()
+                  setupOverlayControls()
+                  setupImageAndStreamControls()
+                  loadLauncher()
+              }
+
+              private fun bindViews() {
+                  webView = findViewById(R.id.webView)
+                  btnQuickMenu = findViewById(R.id.btnQuickMenu)
+                  floatingBubble = findViewById(R.id.floatingBubble)
+                  statsHud = findViewById(R.id.statsHud)
+                  txtStatsBody = findViewById(R.id.txtStatsBody)
+                  imagePanel = findViewById(R.id.imagePanel)
+                  otgOverlay = findViewById(R.id.otgOverlay)
+                  txtActiveProfile = findViewById(R.id.txtActiveProfile)
+                  txtSensLabel = findViewById(R.id.txtSensLabel)
+                  txtDeadzoneLabel = findViewById(R.id.txtDeadzoneLabel)
+                  seekSensitivity = findViewById(R.id.seekSensitivity)
+                  seekDeadzone = findViewById(R.id.seekDeadzone)
+                  btnRes720 = findViewById(R.id.btnRes720)
+                  btnRes1080 = findViewById(R.id.btnRes1080)
+                  btnFps30 = findViewById(R.id.btnFps30)
+                  btnFps60 = findViewById(R.id.btnFps60)
+                  btnBit0 = findViewById(R.id.btnBit0)
+                  btnBit0_15 = findViewById(R.id.btnBit0_15)
+                  btnBit15_30 = findViewById(R.id.btnBit15_30)
+                  btnBitUnlimited = findViewById(R.id.btnBitUnlimited)
+                  txtBitrateValue = findViewById(R.id.txtBitrateValue)
+                  seekBitrate = findViewById(R.id.seekBitrate)
+                  switchFsr1 = findViewById(R.id.switchFsr1)
+                  txtSaturationValue = findViewById(R.id.txtSaturationValue)
+                  seekSaturation = findViewById(R.id.seekSaturation)
+                  txtContrastValue = findViewById(R.id.txtContrastValue)
+                  seekContrast = findViewById(R.id.seekContrast)
+                  txtBrightnessValue = findViewById(R.id.txtBrightnessValue)
+                  seekBrightness = findViewById(R.id.seekBrightness)
+                  txtSharpnessValue = findViewById(R.id.txtSharpnessValue)
+                  seekSharpness = findViewById(R.id.seekSharpness)
+                  txtSmoothingValue = findViewById(R.id.txtSmoothingValue)
+                  seekSmoothing = findViewById(R.id.seekSmoothing)
+              }
+
+              @SuppressLint("SetJavaScriptEnabled")
+              private fun setupWebView() {
+                  CookieManager.getInstance().setAcceptCookie(true)
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+
+                  defaultMobileUa = webView.settings.userAgentString.replace("; wv", "")
+                  webView.settings.apply {
+                      javaScriptEnabled = true
+                      domStorageEnabled = true
+                      databaseEnabled = true
+                      mediaPlaybackRequiresUserGesture = false
+                      cacheMode = WebSettings.LOAD_DEFAULT
+                      userAgentString = desktopUa
+                  }
+
+                  if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                      WebViewCompat.addDocumentStartJavaScript(
+                          webView,
+                          virtualGamepadScript + "\n" + streamEnhancerScript,
+                          setOf("https://www.xbox.com", "https://*.xbox.com")
+                      )
+                  }
+
+                  webView.addJavascriptInterface(NexusBridge(), "NexusBridge")
+                  webView.webChromeClient = WebChromeClient()
+                  webView.webViewClient = object : WebViewClient() {
+                      override fun onPageFinished(view: WebView?, url: String?) {
+                          super.onPageFinished(view, url)
+                          if (url != null && url.contains("xbox.com")) {
+                              webView.evaluateJavascript(virtualGamepadScript, null)
+                              webView.evaluateJavascript(streamEnhancerScript, null)
+                              webView.evaluateJavascript("window.__nexusSetVirtualGamepadActive(true);", null)
+                              pushStreamConfigToWeb()
+                              webView.evaluateJavascript("window.__nexusStartStats(${isStatsVisible});", null)
+                          }
+                      }
+                  }
+
+                  webView.setOnCapturedPointerListener { _, event ->
+                      if (isCloudMode && !isOverlayOpen && !isImagePanelOpen) otgEngine.handleCapturedMouse(event) else false
+                  }
+              }
+
+              private fun setupOverlayControls() {
+                  btnQuickMenu.setOnClickListener { toggleOverlay() }
+                  floatingBubble.setOnClickListener { toggleImagePanel() }
+                  floatingBubble.setOnLongClickListener { toggleStatsHud(); true }
+
+                  findViewById<Button>(R.id.btnLockMouse).setOnClickListener {
+                      toggleOverlay(forceClose = true)
+                      lockMousePointer()
+                  }
+                  findViewById<Button>(R.id.btnBackLauncher).setOnClickListener {
+                      toggleOverlay(forceClose = true)
+                      loadLauncher()
+                  }
+
+                  seekSensitivity.setOnSeekBarChangeListener(simpleSeek { progress ->
+                      val sens = progress.coerceAtLeast(5) / 10f
+                      otgEngine.customMouseConfig = otgEngine.customMouseConfig.copy(sensitivityX = sens, sensitivityY = sens * 0.88f)
+                      txtSensLabel.text = String.format(Locale.US, "Sensibilidade da Câmera (Mouse): %.2f", sens)
+                  })
+
+                  seekDeadzone.setOnSeekBarChangeListener(simpleSeek { progress ->
+                      val dz = progress / 100f
+                      otgEngine.customMouseConfig = otgEngine.customMouseConfig.copy(deadzone = dz)
+                      txtDeadzoneLabel.text = String.format(Locale.US, "Deadzone (Zona Morta): %.2f", dz)
+                  })
+              }
+
+              private fun setupImageAndStreamControls() {
+                  btnRes720.setOnClickListener {
+                      resolution = "720p"; webView.settings.userAgentString = defaultMobileUa
+                      refreshStreamButtons(); pushStreamConfigToWeb()
+                  }
+                  btnRes1080.setOnClickListener {
+                      resolution = "1080p"; webView.settings.userAgentString = desktopUa
+                      refreshStreamButtons(); pushStreamConfigToWeb()
+                  }
+                  btnFps30.setOnClickListener { targetFps = 30; refreshStreamButtons(); pushStreamConfigToWeb() }
+                  btnFps60.setOnClickListener { targetFps = 60; refreshStreamButtons(); pushStreamConfigToWeb() }
+
+                  btnBit0.setOnClickListener { bitrateMode = "0"; bitrateMbps = 0; seekBitrate.progress = 0; refreshStreamButtons(); pushStreamConfigToWeb() }
+                  btnBit0_15.setOnClickListener {
+                      bitrateMode = "0_15"; if (bitrateMbps !in 1..15) bitrateMbps = 15
+                      seekBitrate.progress = bitrateMbps; refreshStreamButtons(); pushStreamConfigToWeb()
+                  }
+                  btnBit15_30.setOnClickListener {
+                      bitrateMode = "15_30"; if (bitrateMbps !in 15..30) bitrateMbps = 30
+                      seekBitrate.progress = bitrateMbps; refreshStreamButtons(); pushStreamConfigToWeb()
+                  }
+                  btnBitUnlimited.setOnClickListener {
+                      bitrateMode = "unlimited"; bitrateMbps = 0; seekBitrate.progress = 30
+                      refreshStreamButtons(); pushStreamConfigToWeb()
+                  }
+
+                  seekBitrate.setOnSeekBarChangeListener(simpleSeek { p ->
+                      bitrateMbps = p
+                      bitrateMode = when { p == 0 -> "0"; p <= 15 -> "0_15"; else -> "15_30" }
+                      refreshStreamButtons(); pushStreamConfigToWeb()
+                  })
+
+                  switchFsr1.setOnCheckedChangeListener { _, checked -> fsr1Enabled = checked; pushStreamConfigToWeb() }
+
+                  seekSaturation.setOnSeekBarChangeListener(simpleSeek { p -> saturation = p; txtSaturationValue.text = "Saturação: $p%"; pushStreamConfigToWeb() })
+                  seekContrast.setOnSeekBarChangeListener(simpleSeek { p -> contrast = p; txtContrastValue.text = "Contraste: $p%"; pushStreamConfigToWeb() })
+                  seekBrightness.setOnSeekBarChangeListener(simpleSeek { p -> brightness = p; txtBrightnessValue.text = "Brilho: $p%"; pushStreamConfigToWeb() })
+                  seekSharpness.setOnSeekBarChangeListener(simpleSeek { p -> sharpness = p; txtSharpnessValue.text = "Nitidez: $p / 10"; pushStreamConfigToWeb() })
+                  seekSmoothing.setOnSeekBarChangeListener(simpleSeek { p -> smoothing = p; txtSmoothingValue.text = "Suavização: $p / 10"; pushStreamConfigToWeb() })
+
+                  findViewById<Button>(R.id.btnToggleStats).setOnClickListener { toggleStatsHud() }
+                  findViewById<Button>(R.id.btnCloseImagePanel).setOnClickListener { toggleImagePanel(forceClose = true) }
+                  findViewById<Button>(R.id.btnResetImage).setOnClickListener {
+                      fsr1Enabled = false; switchFsr1.isChecked = false
+                      saturation = 100; contrast = 100; brightness = 100; sharpness = 0; smoothing = 0
+                      seekSaturation.progress = 100; seekContrast.progress = 100; seekBrightness.progress = 100
+                      seekSharpness.progress = 0; seekSmoothing.progress = 0
+                      txtSaturationValue.text = "Saturação: 100%"
+                      txtContrastValue.text = "Contraste: 100%"
+                      txtBrightnessValue.text = "Brilho: 100%"
+                      txtSharpnessValue.text = "Nitidez: 0 / 10"
+                      txtSmoothingValue.text = "Suavização: 0 / 10"
+                      pushStreamConfigToWeb()
+                  }
+
+                  refreshStreamButtons()
+              }
+
+              private fun refreshStreamButtons() {
+                  val active = ColorStateList.valueOf(Color.parseColor("#107C10"))
+                  val idle = ColorStateList.valueOf(Color.parseColor("#242D38"))
+
+                  btnRes720.backgroundTintList = if (resolution == "720p") active else idle
+                  btnRes1080.backgroundTintList = if (resolution == "1080p") active else idle
+                  btnFps30.backgroundTintList = if (targetFps == 30) active else idle
+                  btnFps60.backgroundTintList = if (targetFps == 60) active else idle
+
+                  btnBit0.backgroundTintList = if (bitrateMode == "0") active else idle
+                  btnBit0_15.backgroundTintList = if (bitrateMode == "0_15") active else idle
+                  btnBit15_30.backgroundTintList = if (bitrateMode == "15_30") active else idle
+                  btnBitUnlimited.backgroundTintList = if (bitrateMode == "unlimited") active else idle
+
+                  txtBitrateValue.text = when (bitrateMode) {
+                      "unlimited" -> "Bitrate: Ilimitado (Máximo do Servidor)"
+                      "0" -> "Bitrate: 0 (Automático)"
+                      else -> "Bitrate: $bitrateMbps Mbps (Faixa ${bitrateMode.replace("_", "–")})"
+                  }
+              }
+
+              private fun pushStreamConfigToWeb() {
+                  val json = JSONObject().apply {
+                      put("resolution", resolution)
+                      put("fps", targetFps)
+                      put("bitrateMode", bitrateMode)
+                      put("bitrateMbps", bitrateMbps)
+                      put("fsr1", fsr1Enabled)
+                      put("saturation", saturation)
+                      put("contrast", contrast)
+                      put("brightness", brightness)
+                      put("sharpness", sharpness)
+                      put("smoothing", smoothing)
+                  }.toString()
+
+                  if (isCloudMode) {
+                      webView.evaluateJavascript("window.__nexusApplyConfig&&window.__nexusApplyConfig($json);", null)
+                  }
+                  if (isStatsVisible) renderStatsHud()
+              }
+
+              private fun toggleStatsHud() {
+                  isStatsVisible = !isStatsVisible
+                  statsHud.visibility = if (isStatsVisible) View.VISIBLE else View.GONE
+                  if (isCloudMode) {
+                      webView.evaluateJavascript("window.__nexusStartStats&&window.__nexusStartStats($isStatsVisible);", null)
+                  }
+                  if (isStatsVisible) renderStatsHud()
+              }
+
+              private fun renderStatsHud() {
+                  val resReal = lastLiveStats.optString("resolution", resolution)
+                  val fpsReal = lastLiveStats.optInt("fps", 0)
+                  val mbpsReal = lastLiveStats.optDouble("bitrateMbps", 0.0)
+                  val ping = lastLiveStats.optInt("pingMs", 0)
+                  val lost = lastLiveStats.optInt("packetsLost", 0)
+                  val jitter = lastLiveStats.optDouble("jitterMs", 0.0)
+                  val codec = lastLiveStats.optString("codec", "--")
+
+                  val bitCfg = if (bitrateMode == "unlimited") "Ilimitado" else "${bitrateMbps} Mbps"
+                  txtStatsBody.text =
+                      "Resolução: $resReal (Alvo $resolution) | FPS: $fpsReal / $targetFps\n" +
+                      "Bitrate: ${String.format(Locale.US, "%.2f", mbpsReal)} Mbps (Alvo: $bitCfg)\n" +
+                      "Ping: ${ping}ms | Jitter: ${jitter}ms | Perda: $lost | Codec: $codec\n" +
+                      "FSR 1: ${if (fsr1Enabled) "ATIVO" else "OFF"} | Nitidez: $sharpness/10 | Suaviz.: $smoothing/10\n" +
+                      "Sat: $saturation% | Contraste: $contrast% | Brilho: $brightness%"
+              }
+
+              private fun toggleImagePanel(forceClose: Boolean = false) {
+                  isImagePanelOpen = if (forceClose) false else !isImagePanelOpen
+                  imagePanel.visibility = if (isImagePanelOpen) View.VISIBLE else View.GONE
+                  if (isImagePanelOpen) {
+                      webView.releasePointerCapture()
+                      otgEngine.resetInputs()
+                  } else {
+                      lockMousePointer()
+                  }
+              }
+
+              private fun loadLauncher() {
+                  isCloudMode = false
+                  otgEngine.stop()
+                  webView.releasePointerCapture()
+                  btnQuickMenu.visibility = View.GONE
+                  floatingBubble.visibility = View.GONE
+                  statsHud.visibility = View.GONE
+                  imagePanel.visibility = View.GONE
+                  otgOverlay.visibility = View.GONE
+                  isOverlayOpen = false
+                  isImagePanelOpen = false
+                  isStatsVisible = false
+                  webView.loadUrl("file:///android_asset/launcher.html")
+              }
+
+              private fun startCloudUrl(url: String, profileId: String) {
+                  otgEngine.profile = GameProfiles.byId(profileId)
+                  isCloudMode = true
+                  btnQuickMenu.visibility = View.VISIBLE
+                  floatingBubble.visibility = View.VISIBLE
+                  syncOverlayLabels()
+                  otgEngine.start()
+                  webView.loadUrl(url)
+                  webView.postDelayed({ lockMousePointer() }, 900L)
+              }
+
+              private fun syncOverlayLabels() {
+                  val p = otgEngine.profile
+                  val cfg = otgEngine.customMouseConfig
+                  txtActiveProfile.text = "Perfil ativo: ${p.title}"
+                  seekSensitivity.progress = (cfg.sensitivityX * 10f).toInt().coerceIn(5, 50)
+                  seekDeadzone.progress = (cfg.deadzone * 100f).toInt().coerceIn(0, 35)
+                  txtSensLabel.text = String.format(Locale.US, "Sensibilidade da Câmera (Mouse): %.2f", cfg.sensitivityX)
+                  txtDeadzoneLabel.text = String.format(Locale.US, "Deadzone (Zona Morta): %.2f", cfg.deadzone)
+              }
+
+              private fun lockMousePointer() {
+                  if (!isCloudMode || isOverlayOpen || isImagePanelOpen) return
+                  webView.requestFocus()
+                  webView.requestPointerCapture()
+              }
+
+              private fun toggleOverlay(forceClose: Boolean = false) {
+                  isOverlayOpen = if (forceClose) false else !isOverlayOpen
+                  otgOverlay.visibility = if (isOverlayOpen) View.VISIBLE else View.GONE
+                  if (isOverlayOpen) {
+                      webView.releasePointerCapture()
+                      otgEngine.resetInputs()
+                      syncOverlayLabels()
+                  } else {
+                      lockMousePointer()
+                  }
+              }
+
+              override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+                  if (isCloudMode && event.keyCode == KeyEvent.KEYCODE_F1 && event.action == KeyEvent.ACTION_DOWN) {
+                      toggleOverlay(); return true
+                  }
+                  if (isCloudMode && event.keyCode == KeyEvent.KEYCODE_F2 && event.action == KeyEvent.ACTION_DOWN) {
+                      toggleStatsHud(); return true
+                  }
+                  if (isCloudMode && event.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_DOWN) {
+                      if (isImagePanelOpen) toggleImagePanel(forceClose = true) else toggleOverlay()
+                      return true
+                  }
+                  if (isCloudMode && !isOverlayOpen && !isImagePanelOpen) {
+                      if (otgEngine.handleKeyEvent(event)) return true
+                  }
+                  return super.dispatchKeyEvent(event)
+              }
+
+              override fun onWindowFocusChanged(hasFocus: Boolean) {
+                  super.onWindowFocusChanged(hasFocus)
+                  if (hasFocus) {
+                      enableFullscreen()
+                      if (isCloudMode && !isOverlayOpen && !isImagePanelOpen) lockMousePointer()
+                  }
+              }
+
+              private fun enableFullscreen() {
+                  WindowCompat.setDecorFitsSystemWindows(window, false)
+                  WindowInsetsControllerCompat(window, window.decorView).apply {
+                      hide(WindowInsetsCompat.Type.systemBars())
+                      systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                  }
+              }
+
+              private fun detectOtgDevices(): Pair<Boolean, Boolean> {
+                  var hasKeyboard = false
+                  var hasMouse = false
+                  for (id in inputManager.inputDeviceIds) {
+                      val dev = inputManager.getInputDevice(id) ?: continue
+                      if (dev.isVirtual) continue
+                      val sources = dev.sources
+                      if ((sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD &&
+                          dev.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC) hasKeyboard = true
+                      if ((sources and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
+                          (sources and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE) hasMouse = true
+                  }
+                  return hasKeyboard to hasMouse
+              }
+
+              private fun simpleSeek(onChange: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+                  override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                      if (fromUser) onChange(progress)
+                  }
+                  override fun onStartTrackingTouch(sb: SeekBar?) {}
+                  override fun onStopTrackingTouch(sb: SeekBar?) {}
+              }
+
+              override fun onInputDeviceAdded(deviceId: Int) {}
+              override fun onInputDeviceRemoved(deviceId: Int) {}
+              override fun onInputDeviceChanged(deviceId: Int) {}
+
+              override fun onDestroy() {
+                  otgEngine.stop()
+                  inputManager.unregisterInputDeviceListener(this)
+                  super.onDestroy()
+              }
+
+              inner class NexusBridge {
+                  @JavascriptInterface
+                  fun launchCloudGame(profileId: String) {
+                      runOnUiThread {
+                          val profile = GameProfiles.byId(profileId)
+                          val query = URLEncoder.encode(profile.searchQuery, "UTF-8")
+                          startCloudUrl("https://www.xbox.com/pt-BR/play/search?q=$query", profileId)
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun openXboxLibrary(profileId: String) {
+                      runOnUiThread { startCloudUrl("https://www.xbox.com/pt-BR/play/user", profileId) }
+                  }
+
+                  @JavascriptInterface
+                  fun onStreamStats(jsonStats: String) {
+                      runOnUiThread {
+                          try {
+                              lastLiveStats = JSONObject(jsonStats)
+                              if (isStatsVisible) renderStatsHud()
+                          } catch (_: Exception) {}
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun getOtgStatus(): String {
+                      val (kb, ms) = detectOtgDevices()
+                      return JSONObject().apply {
+                          put("keyboard", kb)
+                          put("mouse", ms)
+                      }.toString()
+                  }
+              }
+          }
+          EOF
+
+          cat << 'EOF' > app/src/main/assets/virtual_gamepad.js
+          (function () {
+              if (window.__nexusGamepadInstalled) return;
+              window.__nexusGamepadInstalled = true;
+
+              const createButtons = () =>
+                  Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+
+              const virtualGamepad = {
+                  id: "Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b13)",
+                  index: 0,
+                  connected: true,
+                  timestamp: performance.now(),
+                  mapping: "standard",
+                  axes: [0, 0, 0, 0],
+                  buttons: createButtons(),
+                  vibrationActuator: {
+                      type: "dual-rumble",
+                      playEffect: function () { return Promise.resolve("complete"); },
+                      reset: function () { return Promise.resolve("complete"); }
+                  }
+              };
+
+              let active = false;
+              const originalGetGamepads = navigator.getGamepads
+                  ? navigator.getGamepads.bind(navigator)
+                  : () => [];
+
+              navigator.getGamepads = function () {
+                  const nativePads = Array.from(originalGetGamepads() || []);
+                  if (!active) return nativePads;
+                  const result = [virtualGamepad, null, null, null];
+                  for (let i = 0; i < nativePads.length && i < 3; i++) {
+                      if (nativePads[i]) result[i + 1] = nativePads[i];
+                  }
+                  return result;
+              };
+
+              window.__nexusSetVirtualGamepadActive = function (enabled) {
+                  const changed = active !== !!enabled;
+                  active = !!enabled;
+                  virtualGamepad.connected = active;
+                  virtualGamepad.timestamp = performance.now();
+                  if (changed) {
+                      const eventName = active ? "gamepadconnected" : "gamepaddisconnected";
+                      try {
+                          const evt = new Event(eventName);
+                          evt.gamepad = virtualGamepad;
+                          window.dispatchEvent(evt);
+                      } catch (e) {}
+                  }
+              };
+
+              window.__nexusUpdateGamepad = function (lx, ly, rx, ry, mask) {
+                  if (!active) window.__nexusSetVirtualGamepadActive(true);
+                  virtualGamepad.axes[0] = lx;
+                  virtualGamepad.axes[1] = ly;
+                  virtualGamepad.axes[2] = rx;
+                  virtualGamepad.axes[3] = ry;
+                  for (let i = 0; i < 17; i++) {
+                      const pressed = (mask & (1 << i)) !== 0;
+                      const btn = virtualGamepad.buttons[i];
+                      btn.pressed = pressed;
+                      btn.touched = pressed;
+                      btn.value = pressed ? 1.0 : 0.0;
+                  }
+                  virtualGamepad.timestamp = performance.now();
+              };
+          })();
+          EOF
+
+          cat << 'EOF' > app/src/main/assets/stream_enhancer.js
+          (function () {
+              if (window.__nexusStreamEnhancerInstalled) return;
+              window.__nexusStreamEnhancerInstalled = true;
+
+              const cfg = {
+                  resolution: "1080p", fps: 60, bitrateMode: "unlimited", bitrateMbps: 0,
+                  fsr1: false, saturation: 100, contrast: 100, brightness: 100, sharpness: 0, smoothing: 0
+              };
+
+              const peerConnections = new Set();
+              let lastBytes = 0, lastStatsTime = 0, statsTimer = null;
+
+              function getTargetKbps() {
+                  if (cfg.bitrateMode === "unlimited") return 100000;
+                  if (cfg.bitrateMbps <= 0) return 0;
+                  return Math.round(cfg.bitrateMbps * 1000);
+              }
+
+              function patchSdpBitrate(sdp) {
+                  if (!sdp) return sdp;
+                  const kbps = getTargetKbps();
+                  if (kbps <= 0) return sdp;
+                  const lines = sdp.split("\r\n");
+                  const out = [];
+                  let inVideo = false, inserted = false;
+                  for (let i = 0; i < lines.length; i++) {
+                      const line = lines[i];
+                      if (line.startsWith("m=video")) { inVideo = true; inserted = false; out.push(line); continue; }
+                      if (line.startsWith("m=") && !line.startsWith("m=video")) inVideo = false;
+                      if (inVideo && line.startsWith("b=AS:")) continue;
+                      out.push(line);
+                      if (inVideo && !inserted && line.startsWith("c=IN")) { out.push("b=AS:" + kbps); inserted = true; }
+                  }
+                  return out.join("\r\n");
+              }
+
+              const OrigRTC = window.RTCPeerConnection;
+              if (OrigRTC) {
+                  window.RTCPeerConnection = function (...args) {
+                      const pc = new OrigRTC(...args);
+                      peerConnections.add(pc);
+                      const origSetRemote = pc.setRemoteDescription.bind(pc);
+                      pc.setRemoteDescription = function (desc) {
+                          if (desc && desc.sdp) desc = new RTCSessionDescription({ type: desc.type, sdp: patchSdpBitrate(desc.sdp) });
+                          return origSetRemote(desc);
+                      };
+                      const origSetLocal = pc.setLocalDescription.bind(pc);
+                      pc.setLocalDescription = function (desc) {
+                          if (desc && desc.sdp) desc = new RTCSessionDescription({ type: desc.type, sdp: patchSdpBitrate(desc.sdp) });
+                          return origSetLocal(desc);
+                      };
+                      pc.addEventListener("connectionstatechange", () => {
+                          if (pc.connectionState === "closed" || pc.connectionState === "failed") peerConnections.delete(pc);
+                      });
+                      return pc;
+                  };
+                  window.RTCPeerConnection.prototype = OrigRTC.prototype;
+              }
+
+              async function collectStats() {
+                  let activeVideo = findStreamVideo();
+                  let resText = activeVideo && activeVideo.videoWidth ? `${activeVideo.videoWidth}x${activeVideo.videoHeight}` : cfg.resolution;
+                  let fpsVal = 0, mbpsVal = 0, rttMs = 0, lost = 0, jitterMs = 0, codecName = "--";
+
+                  for (const pc of peerConnections) {
+                      if (pc.connectionState === "closed") continue;
+                      try {
+                          const stats = await pc.getStats();
+                          const codecs = {};
+                          stats.forEach(r => { if (r.type === "codec" && r.mimeType) codecs[r.id] = r.mimeType.replace("video/", ""); });
+                          stats.forEach(r => {
+                              if (r.type === "inbound-rtp" && (r.kind === "video" || r.mediaType === "video")) {
+                                  if (r.frameWidth && r.frameHeight) resText = `${r.frameWidth}x${r.frameHeight}`;
+                                  if (typeof r.framesPerSecond === "number") fpsVal = Math.round(r.framesPerSecond);
+                                  if (typeof r.packetsLost === "number") lost = r.packetsLost;
+                                  if (typeof r.jitter === "number") jitterMs = +(r.jitter * 1000).toFixed(1);
+                                  if (r.codecId && codecs[r.codecId]) codecName = codecs[r.codecId];
+                                  const now = r.timestamp || performance.now();
+                                  if (lastBytes > 0 && now > lastStatsTime && r.bytesReceived >= lastBytes) {
+                                      const dt = (now - lastStatsTime) / 1000;
+                                      mbpsVal = +(((r.bytesReceived - lastBytes) * 8) / (dt * 1000000)).toFixed(2);
+                                  }
+                                  lastBytes = r.bytesReceived || 0;
+                                  lastStatsTime = now;
+                              }
+                              if (r.type === "candidate-pair" && r.state === "succeeded" && typeof r.currentRoundTripTime === "number") {
+                                  rttMs = Math.round(r.currentRoundTripTime * 1000);
+                              }
+                          });
+                      } catch (e) {}
+                  }
+
+                  if (window.NexusBridge && window.NexusBridge.onStreamStats) {
+                      window.NexusBridge.onStreamStats(JSON.stringify({
+                          resolution: resText, fps: fpsVal, bitrateMbps: mbpsVal,
+                          pingMs: rttMs, packetsLost: lost, jitterMs: jitterMs, codec: codecName
+                      }));
+                  }
+              }
+
+              let svgFilterEl = null, fsrCanvas = null, gl = null, fsrProgram = null, fsrTex = null, fsrRaf = null;
+
+              function ensureSvgFilter() {
+                  if (svgFilterEl) return;
+                  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+                  svg.setAttribute("style", "position:absolute;width:0;height:0;pointer-events:none;");
+                  svg.innerHTML = `<defs><filter id="nexus-sharp-filter"><feConvolveMatrix id="nexus-sharp-matrix" order="3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter></defs>`;
+                  (document.body || document.documentElement).appendChild(svg);
+                  svgFilterEl = svg.querySelector("#nexus-sharp-matrix");
+              }
+
+              function updateSvgMatrix(sharp) {
+                  ensureSvgFilter();
+                  if (!svgFilterEl) return;
+                  const k = +(sharp * 0.16).toFixed(3);
+                  const center = +(1 + 4 * k).toFixed(3);
+                  svgFilterEl.setAttribute("kernelMatrix", `0 ${-k} 0 ${-k} ${center} ${-k} 0 ${-k} 0`);
+              }
+
+              function findStreamVideo() {
+                  const videos = Array.from(document.querySelectorAll("video"));
+                  if (!videos.length) return null;
+                  return videos.sort((a, b) => (b.clientWidth * b.clientHeight) - (a.clientWidth * a.clientHeight))[0];
+              }
+
+              function initFsrWebGL(video) {
+                  if (fsrCanvas) return true;
+                  if (!video.parentElement) return false;
+                  try {
+                      fsrCanvas = document.createElement("canvas");
+                      fsrCanvas.id = "nexus-fsr1-canvas";
+                      fsrCanvas.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;z-index:2;";
+                      gl = fsrCanvas.getContext("webgl", { alpha: false, antialias: false, powerPreference: "high-performance" });
+                      if (!gl) { fsrCanvas = null; return false; }
+
+                      const vs = `attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+                      const fs = `
+                          precision highp float; varying vec2 vUv; uniform sampler2D uTex; uniform vec2 uTexel; uniform float uSharp;
+                          float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+                          void main() {
+                              vec3 c = texture2D(uTex, vUv).rgb;
+                              vec3 n = texture2D(uTex, vUv + vec2(0.0, -uTexel.y)).rgb;
+                              vec3 s = texture2D(uTex, vUv + vec2(0.0, uTexel.y)).rgb;
+                              vec3 e = texture2D(uTex, vUv + vec2(uTexel.x, 0.0)).rgb;
+                              vec3 w = texture2D(uTex, vUv + vec2(-uTexel.x, 0.0)).rgb;
+                              float lc = luma(c), ln = luma(n), ls = luma(s), le = luma(e), lw = luma(w);
+                              float mn = min(lc, min(min(ln, ls), min(le, lw)));
+                              float mx = max(lc, max(max(ln, ls), max(le, lw)));
+                              float amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, 0.0001), 0.0, 1.0));
+                              float weight = -amp * (0.14 + uSharp * 0.12);
+                              vec3 res = (c + (n + s + e + w) * weight) / (1.0 + 4.0 * weight);
+                              gl_FragColor = vec4(clamp(res, 0.0, 1.0), 1.0);
+                          }`;
+                      const compile = (type, src) => { const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh; };
+                      fsrProgram = gl.createProgram();
+                      gl.attachShader(fsrProgram, compile(gl.VERTEX_SHADER, vs));
+                      gl.attachShader(fsrProgram, compile(gl.FRAGMENT_SHADER, fs));
+                      gl.linkProgram(fsrProgram);
+                      gl.useProgram(fsrProgram);
+
+                      const buf = gl.createBuffer();
+                      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+                      const loc = gl.getAttribLocation(fsrProgram, "aPos");
+                      gl.enableVertexAttribArray(loc);
+                      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+                      fsrTex = gl.createTexture();
+                      gl.bindTexture(gl.TEXTURE_2D, fsrTex);
+                      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+                      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+                      video.parentElement.appendChild(fsrCanvas);
+                      return true;
+                  } catch (e) { fsrCanvas = null; return false; }
+              }
+
+              function stopFsrLoop(video) {
+                  if (fsrRaf) { cancelAnimationFrame(fsrRaf); fsrRaf = null; }
+                  if (fsrCanvas && fsrCanvas.parentElement) fsrCanvas.parentElement.removeChild(fsrCanvas);
+                  fsrCanvas = null; gl = null;
+                  if (video) video.style.opacity = "1";
+              }
+
+              function applyVisuals() {
+                  const video = findStreamVideo();
+                  if (!video) return;
+                  const smoothPx = (cfg.smoothing * 0.12).toFixed(2);
+                  let filterCss = `saturate(${cfg.saturation}%) contrast(${cfg.contrast}%) brightness(${cfg.brightness}%)`;
+                  if (cfg.smoothing > 0) filterCss += ` blur(${smoothPx}px)`;
+
+                  if (cfg.fsr1 && video.readyState >= 2 && video.videoWidth > 0 && initFsrWebGL(video)) {
+                      video.style.opacity = "0.001";
+                      fsrCanvas.style.filter = filterCss;
+                      if (!fsrRaf) {
+                          const renderFsr = () => {
+                              const v = findStreamVideo();
+                              if (!cfg.fsr1 || !v || !gl || !fsrCanvas) return;
+                              if (v.readyState >= 2 && v.videoWidth > 0) {
+                                  if (fsrCanvas.width !== v.videoWidth || fsrCanvas.height !== v.videoHeight) {
+                                      fsrCanvas.width = v.videoWidth; fsrCanvas.height = v.videoHeight;
+                                      gl.viewport(0, 0, fsrCanvas.width, fsrCanvas.height);
+                                  }
+                                  gl.bindTexture(gl.TEXTURE_2D, fsrTex);
+                                  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
+                                  gl.uniform2f(gl.getUniformLocation(fsrProgram, "uTexel"), 1.0 / fsrCanvas.width, 1.0 / fsrCanvas.height);
+                                  gl.uniform1f(gl.getUniformLocation(fsrProgram, "uSharp"), cfg.sharpness * 0.25 + 0.65);
+                                  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                              }
+                              fsrRaf = requestAnimationFrame(renderFsr);
+                          };
+                          fsrRaf = requestAnimationFrame(renderFsr);
+                      }
+                  } else {
+                      stopFsrLoop(video);
+                      if (cfg.sharpness > 0) { updateSvgMatrix(cfg.sharpness); filterCss = `url(#nexus-sharp-filter) ${filterCss}`; }
+                      video.style.filter = filterCss;
+                  }
+              }
+
+              window.__nexusApplyConfig = function (newCfgJson) {
+                  try { Object.assign(cfg, typeof newCfgJson === "string" ? JSON.parse(newCfgJson) : newCfgJson); applyVisuals(); } catch (e) {}
+              };
+
+              window.__nexusStartStats = function (enable) {
+                  if (statsTimer) { clearInterval(statsTimer); statsTimer = null; }
+                  if (enable) { collectStats(); statsTimer = setInterval(collectStats, 1000); }
+              };
+
+              setInterval(applyVisuals, 1500);
+          })();
+          EOF
+
+          cat << 'EOF' > app/src/main/assets/launcher.html
+          <!DOCTYPE html>
+          <html lang="pt-BR">
+          <head>
+          <meta charset="UTF-8" />
+          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+          <title>NexusCloud Xbox</title>
+          <style>
+            :root { --bg:#070b0f; --panel:rgba(20,27,36,0.78); --border:rgba(255,255,255,0.09); --neon:#2dff6a; --text:#f3f7fa; --muted:#9aa8b8; }
+            * { box-sizing:border-box; user-select:none; -webkit-tap-highlight-color:transparent; }
+            body {
+              margin:0; font-family:'Segoe UI',Roboto,sans-serif; color:var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column;
+              background:radial-gradient(circle at 80% 10%, rgba(16,124,16,0.28), transparent 45%), radial-gradient(circle at 15% 85%, rgba(45,255,106,0.12), transparent 40%), var(--bg);
+            }
+            header { display:flex; align-items:center; justify-content:space-between; padding:12px 22px; border-bottom:1px solid var(--border); background:rgba(8,12,16,0.75); }
+            .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:16px; }
+            .dot { width:10px; height:10px; border-radius:50%; background:var(--neon); box-shadow:0 0 12px var(--neon); }
+            .status-row { display:flex; align-items:center; gap:10px; }
+            .pill { padding:6px 12px; border-radius:999px; font-size:11px; font-weight:600; background:var(--panel); border:1px solid var(--border); color:var(--muted); }
+            .pill.ok { color:var(--neon); border-color:rgba(45,255,106,0.4); }
+            .btn-top { padding:7px 14px; border-radius:10px; border:1px solid rgba(45,255,106,0.35); background:rgba(16,124,16,0.35); color:#fff; font-weight:600; font-size:12px; cursor:pointer; }
+            main { flex:1; display:grid; grid-template-columns:1.15fr 1fr; gap:16px; padding:16px 22px; overflow:hidden; }
+            .hero { background:linear-gradient(145deg, rgba(19,28,38,0.92), rgba(10,15,20,0.95)); border:1px solid var(--border); border-radius:18px; padding:20px; display:flex; flex-direction:column; justify-content:space-between; }
+            .badge { display:inline-block; padding:4px 10px; border-radius:6px; font-size:10px; font-weight:800; background:rgba(45,255,106,0.14); color:var(--neon); border:1px solid rgba(45,255,106,0.35); width:fit-content; }
+            .hero h1 { margin:8px 0 4px; font-size:24px; }
+            .hero p { margin:0; color:var(--muted); font-size:13px; }
+            .key-preview { margin-top:12px; background:rgba(0,0,0,0.35); border:1px solid var(--border); border-radius:12px; padding:10px 12px; font-size:11px; color:#d6e2ee; display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+            .btn-play { width:100%; padding:13px 16px; border-radius:12px; border:none; background:linear-gradient(90deg,#107c10,#1fb82b); color:#fff; font-size:14px; font-weight:800; cursor:pointer; }
+            .cards { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+            .card { background:var(--panel); border:1px solid var(--border); border-radius:16px; padding:14px; display:flex; flex-direction:column; justify-content:space-between; cursor:pointer; }
+            .card.active { border-color:var(--neon); background:linear-gradient(160deg, rgba(16,124,16,0.28), rgba(20,27,36,0.9)); }
+            .card h3 { margin:8px 0 4px; font-size:14px; }
+            .card span { font-size:11px; color:var(--muted); }
+            .card-foot { margin-top:10px; font-size:10px; color:var(--neon); font-weight:700; }
+          </style>
+          </head>
+          <body>
+            <header>
+              <div class="brand"><div class="dot"></div>NEXUS CLOUD <span style="color:#2dff6a;font-size:11px;">POCO C75 OTG</span></div>
+              <div class="status-row">
+                <div id="otgKeyboard" class="pill">Teclado OTG: --</div>
+                <div id="otgMouse" class="pill">Mouse OTG: --</div>
+                <button class="btn-top" onclick="openXboxLibrary()">Minha Biblioteca Xbox</button>
+              </div>
+            </header>
+            <main>
+              <section class="hero">
+                <div>
+                  <div id="heroBadge" class="badge">FPS OTG</div>
+                  <h1 id="heroTitle">Call of Duty: Warzone</h1>
+                  <p id="heroSub"></p>
+                  <div id="keyPreview" class="key-preview"></div>
+                </div>
+                <button class="btn-play" onclick="launchSelected()">▶ JOGAR NA NUVEM (OTG ATIVO)</button>
+              </section>
+              <section id="cards" class="cards"></section>
+            </main>
+          <script>
+            const GAMES = [
+              { id:"cod_warzone", title:"Call of Duty: Warzone", sub:"FPS Competitivo • Resposta Linear • Slide & Placas", badge:"FPS OTG",
+                keys:["WASD: Mover (LS)","Mouse: Câmera 360º (RS)","Esq/Dir: Atirar/Mirar","Shift: Corrida Tática","C/Ctrl: Slide/Agachar","4: Placas de Colete","R: Recarregar","Espaço: Pular/Paraquedas"] },
+              { id:"gta_5", title:"Grand Theft Auto V", sub:"Modo História • Roda de Armas • Cobertura & Direção", badge:"HISTÓRIA",
+                keys:["WASD: Andar/Dirigir","Mouse: Câmera 360º (RS)","Esq/Dir: Atirar/Mirar","F: Entrar/Sair Veículo","Tab: Roda de Armas","Q: Cobertura","Shift: Correr","Espaço: Freio de Mão"] },
+              { id:"gta_5_online", title:"GTA V Online", sub:"Sessão Online • Menu de Interação • Combate PvP", badge:"ONLINE",
+                keys:["WASD: Andar/Dirigir","Mouse: Câmera 360º (RS)","Esq/Dir: Atirar/Mirar","M: Menu de Interação","F: Entrar/Sair Veículo","Tab: Roda de Armas","Q: Cobertura","Espaço: Rolar Mirando"] },
+              { id:"rdr2", title:"Red Dead Redemption 2", sub:"Dead Eye • Roda de Armas • Controle do Cavalo", badge:"VELHO OESTE",
+                keys:["WASD: Andar/Cavalgar","Mouse: Câmera 360º (RS)","CapsLock: Dead Eye","Tab: Roda de Armas","G: Assobiar p/ Cavalo","E: Montar/Saquear","Shift: Galopar/Correr","R: Recarregar"] }
+            ];
+            let selected = GAMES[0];
+            function render() {
+              document.getElementById("cards").innerHTML = GAMES.map(g =>
+                `<div class="card ${g.id===selected.id?'active':''}" onclick="selectGame('${g.id}')">
+                  <div><div class="badge">${g.badge}</div><h3>${g.title}</h3><span>${g.sub}</span></div>
+                  <div class="card-foot">WASD + MOUSE 360º PRONTO</div>
+                </div>`).join("");
+              document.getElementById("heroBadge").textContent = selected.badge;
+              document.getElementById("heroTitle").textContent = selected.title;
+              document.getElementById("heroSub").textContent = selected.sub;
+              document.getElementById("keyPreview").innerHTML = selected.keys.map(k => `<div>• ${k}</div>`).join("");
+            }
+            function selectGame(id) { selected = GAMES.find(g => g.id===id) || GAMES[0]; render(); }
+            function launchSelected() { if (window.NexusBridge) window.NexusBridge.launchCloudGame(selected.id); }
+            function openXboxLibrary() { if (window.NexusBridge) window.NexusBridge.openXboxLibrary(selected.id); }
+            function refreshOtgStatus() {
+              if (!window.NexusBridge) return;
+              try {
+                const info = JSON.parse(window.NexusBridge.getOtgStatus());
+                const kb = document.getElementById("otgKeyboard"), ms = document.getElementById("otgMouse");
+                kb.textContent = info.keyboard ? "Teclado OTG: Conectado" : "Teclado OTG: Aguardando";
+                ms.textContent = info.mouse ? "Mouse OTG: Conectado" : "Mouse OTG: Aguardando";
+                kb.className = "pill " + (info.keyboard ? "ok" : "");
+                ms.className = "pill " + (info.mouse ? "ok" : "");
+              } catch (e) {}
+            }
+            render(); refreshOtgStatus(); setInterval(refreshOtgStatus, 1500);
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Gerar APK Debug
+        run: gradle assembleDebug --no-daemon
+
+      - name: Disponibilizar APK para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: NexusCloud-POCO-C75-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
